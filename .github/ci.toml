@@ -1,0 +1,17 @@
+# Réglages de ci-verif. Shell, unités systemd, formats et secrets : contrôles de base.
+# La compilation reste faite avec Python 3.11 : ruff seul accepterait une syntaxe plus récente.
+[[python]]
+nom = "tests"
+version = "3.11"
+commandes = [
+    "python -m py_compile transport/*.py reviewer/orchestrator/*.py",
+    "python -m unittest tests.transport_test tests.hardening_test",
+]
+entrees = ["transport/**", "reviewer/**", "tests/*.py", "deploy/**"]
+
+# Verdict toujours fermé en cas de doute (délai, connexion, SHA périmé). Les sections
+# qui demandent un conteneur se lancent à la main : la forge n'a pas Docker.
+[[etape]]
+nom = "verdicts hors ligne"
+commande = "SANS_DOCKER=1 bash tests/test_offline.sh"
+entrees = ["reviewer/orchestrator/**", "fixtures/**", "tests/test_offline.sh"]

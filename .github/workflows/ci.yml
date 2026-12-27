@@ -1,33 +1,27 @@
-name: ci
+name: CI
 
+# Tourne sur vps-etude, dans un conteneur jetable. Contrôles : ci-verif (dépôt outils-rust), réglages : .github/ci.toml
 on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
 
-jobs:
-  tests:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
-        with:
-          python-version: "3.11"
-      - name: Compile
-        run: python -m py_compile transport/*.py reviewer/orchestrator/*.py
-      - name: Unit tests (offline, no model quota)
-        run: python -m unittest tests.transport_test tests.hardening_test
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 
-  secret-scan:
-    runs-on: ubuntu-latest
+jobs:
+  verif:
+    name: Vérification
+    # Une pull request venue d'un fork n'exécute jamais son code sur le VPS.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: [self-hosted, forge-etude]
+    timeout-minutes: 45
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          fetch-depth: 0
-      - name: Gitleaks
-        uses: gitleaks/gitleaks-action@ff98106e4c7b2bc287b24eaf42907196329070c7 # v2
+      - run: ci-verif
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_TOKEN: ${{ github.token }}
