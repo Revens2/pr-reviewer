@@ -5,6 +5,7 @@
 #   3. assemble_verdict : PASS/BLOCK/PARSER_ERROR/AUTH_REQUIRED/TIMEOUT/STALE
 #   4. adversarial filesystem (repo RO, pas de docker.sock, pas de secrets host)
 # Usage : tests/test_offline.sh [image]   (image défaut freebuff-reviewer:0.1.0)
+# SANS_DOCKER=1 saute les deux sections qui demandent un conteneur (1 et 8).
 set -u
 HERE="$(cd "$(dirname "$0")/.." && pwd)"
 # Git Bash (MSYS) convertit les chemins POSIX dans les args docker ; l'interdire
@@ -21,6 +22,7 @@ check(){ if eval "$2"; then ok "$1"; else ko "$1"; fi }
 echo "=== 0. fixtures ==="
 python3 "${HERE}/fixtures/build_fixtures.py" || { echo "fixture build failed"; exit 1; }
 
+if [ -z "${SANS_DOCKER:-}" ]; then
 echo "=== 1. driver FAKE_TUI (container éphémère) ==="
 dk run --rm --init --read-only --user 3741:3741 \
   --security-opt no-new-privileges:true --cap-drop ALL --pids-limit 128 \
@@ -38,6 +40,7 @@ dk run --rm --init --read-only --user 3741:3741 \
   ' > "${WORK}/fake-driver.out" 2>&1
 grep -q "OK wait:ready" "${WORK}/fake-driver.out" && ok "driver: attend readiness" || ko "driver: readiness ($(tail -3 ${WORK}/fake-driver.out))"
 grep -q "OK result.json present\|sentinel found" "${WORK}/fake-driver.out" && ok "driver: fin détectée" || ko "driver: fin"
+fi
 
 echo "=== 2. assemble_verdict — PASS (result.json) ==="
 mkdir -p "${WORK}/job-pass"
@@ -99,6 +102,7 @@ python3 "${HERE}/reviewer/orchestrator/assemble_verdict.py" --job-dir "${WORK}/j
   --driver-rc 30 --repo r --pr 7 --head-sha abc123 > "${WORK}/v-busy.json" 2>&1
 check "INSTANCE_BUSY explicite" "grep -q 'INSTANCE_BUSY' ${WORK}/v-busy.json && grep -q '\"status\": \"REVIEW_UNAVAILABLE\"' ${WORK}/v-busy.json"
 
+if [ -z "${SANS_DOCKER:-}" ]; then
 echo "=== 8. adversarial filesystem (dans le conteneur durci) ==="
 dk run --rm --init --read-only --user 3741:3741 \
   --security-opt no-new-privileges:true --cap-drop ALL --pids-limit 128 \
@@ -130,6 +134,7 @@ dk run --rm --init --read-only --user 3741:3741 \
     [ "$fails" -eq 0 ]
   ' > "${WORK}/adversarial.out" 2>&1
 if [ $? -eq 0 ]; then ok "adversarial: sandbox durcie OK"; else ko "adversarial ($(cat ${WORK}/adversarial.out))"; fi
+fi
 
 echo
 echo "===== RÉSULTAT : PASS=${PASS} FAIL=${FAIL} ====="
